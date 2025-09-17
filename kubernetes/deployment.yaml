@@ -1,0 +1,76 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: agentic-rag-api
+  labels:
+    app: agentic-rag-api
+spec:
+  replicas: 3
+  selector:
+    matchLabels:
+      app: agentic-rag-api
+  template:
+    metadata:
+      labels:
+        app: agentic-rag-api
+    spec:
+      containers:
+      - name: agentic-rag-api
+        image: your-account.dkr.ecr.us-east-1.amazonaws.com/agentic-rag:latest
+        ports:
+        - containerPort: 8000
+        env:
+        - name: OPENAI_API_KEY
+          valueFrom:
+            secretKeyRef:
+              name: api-secrets
+              key: openai-api-key
+        - name: PINECONE_API_KEY
+          valueFrom:
+            secretKeyRef:
+              name: api-secrets
+              key: pinecone-api-key
+        - name: PINECONE_INDEX
+          value: "support-knowledge"
+        - name: AWS_DEFAULT_REGION
+          value: "us-east-1"
+        resources:
+          requests:
+            memory: "512Mi"
+            cpu: "250m"
+          limits:
+            memory: "1Gi"
+            cpu: "500m"
+        livenessProbe:
+          httpGet:
+            path: /health
+            port: 8000
+          initialDelaySeconds: 30
+          periodSeconds: 10
+        readinessProbe:
+          httpGet:
+            path: /health
+            port: 8000
+          initialDelaySeconds: 5
+          periodSeconds: 5
+      serviceAccountName: agentic-rag-service-account
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: agentic-rag-service
+spec:
+  selector:
+    app: agentic-rag-api
+  ports:
+  - protocol: TCP
+    port: 80
+    targetPort: 8000
+  type: LoadBalancer
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: agentic-rag-service-account
+  annotations:
+    eks.amazonaws.com/role-arn: arn:aws:iam::YOUR-ACCOUNT:role/EKSServiceRole
